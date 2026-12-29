@@ -35,7 +35,8 @@ def test_select_nearest_station_per_measurement():
 
 
 def test_newest_value_wins_and_stale_dropped():
-    now = datetime.now(UTC)
+    # Half past: the hourly rain amount (measured at the full hour) is never stale.
+    now = datetime.now(UTC).replace(minute=30)
     chosen = select_stations(parse_stations(make_stations(), *HOME))
     per = {sid: parse_observations(make_observations(sid, now)) for sid in ("06170", "06188")}
     obs = build_observations(chosen, per, now)

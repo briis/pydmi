@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Final
 
-__version__: Final = "0.5.0"
+__version__: Final = "0.6.0"
 
 # DMI moved the open data APIs to opendataapi.dmi.dk and dropped API keys.
 # The old host (dmigw.govcloud.dk) still requires a key - do not use it.
@@ -13,6 +13,7 @@ API_HOST: Final = "https://opendataapi.dmi.dk"
 FORECAST_BASE_URL: Final = f"{API_HOST}/v1/forecastedr"
 METOBS_BASE_URL: Final = f"{API_HOST}/v2/metObs"
 LIGHTNING_BASE_URL: Final = f"{API_HOST}/v2/lightningdata"
+RADAR_BASE_URL: Final = f"{API_HOST}/v1/radardata"
 
 # HARMONIE DINI surface model: ~2 km grid, hourly steps, ~60 h forecast,
 # new run every 3 hours (00, 03, 06 ... 21 UTC).
@@ -165,3 +166,36 @@ LIGHTNING_UPDATE_INTERVAL: Final = timedelta(minutes=5)
 LIGHTNING_MIN_UPDATE_INTERVAL: Final = timedelta(minutes=2)
 # Strikes per request (last hour inside the box). Plenty even in a big storm.
 LIGHTNING_LIMIT: Final = 10000
+
+# --- Radar ----------------------------------------------------------------
+# Composite of all DMI radars, 500 m grid, a new file every 10 minutes per scan
+# type. "doppler" (120 km per radar) is published ~7 min after the scan,
+# "fullRange" (240 km) after ~12 min.
+RADAR_SCAN_TYPES: Final = ("doppler", "fullRange")
+RADAR_UPDATE_INTERVAL: Final = timedelta(minutes=5)
+RADAR_MIN_UPDATE_INTERVAL: Final = timedelta(minutes=4)
+# Rough extent of the composite. Outside it there is no radar data at all.
+RADAR_BBOX: Final = (3.0, 52.3, 20.7, 60.0)  # lon_min, lat_min, lon_max, lat_max
+# Frames kept as images: newest + the last hour.
+RADAR_FRAMES: Final = 7
+# Older frames are fetched a few per update, so a start-up is not a burst.
+RADAR_BACKFILL_PER_UPDATE: Final = 4
+RADAR_REQUEST_SPACING_S: Final = 1.0
+# Only this much around the location is kept in memory (half side of a square).
+# Rain on its way in must be there too: 150 km of map + one hour at 150 km/h.
+RADAR_CROP_KM: Final = 300
+RADAR_NEAREST_MAX_KM: Final = 100
+# Below this an echo is not rain (dBZ) - DMI's own map starts at about 5-7.
+RADAR_MIN_DBZ: Final = 7.0
+# Rain at this rate or more counts as rain for nearest rain and arrival time.
+RADAR_RAIN_MMH: Final = 0.2
+# Fixed echoes (masts, wind turbines, ships at anchor): pixels with an echo in at
+# least this share of the frames of the last hours are ignored.
+RADAR_CLUTTER_FREQ: Final = 0.8
+RADAR_CLUTTER_FRAMES: Final = 36  # ~6 h
+RADAR_CLUTTER_MIN_FRAMES: Final = 18  # not judged on less than ~3 h
+# Motion of the rain between two frames.
+RADAR_TRACK_WINDOW_KM: Final = 150
+RADAR_MAX_SPEED_KMH: Final = 150
+RADAR_MIN_TRACK_QUALITY: Final = 0.3
+RADAR_ETA_MAX_MIN: Final = 120

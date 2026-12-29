@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import datetime, timezone
 from types import TracebackType
@@ -37,7 +38,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class _AsyncRequester:
-    """aiohttp GET of a DMI JSON document, with an injected or owned session."""
+    """aiohttp GET of a DMI JSON document or file, with an injected or owned session."""
 
     _session: aiohttp.ClientSession | None
     _own_session: bool
@@ -47,7 +48,7 @@ class _AsyncRequester:
         self._own_session = session is None
         self._lock = asyncio.Lock()
 
-    async def _request(self, url: str, timeout: float | None = None) -> dict[str, Any]:
+    async def _request_bytes(self, url: str, timeout: float | None = None) -> bytes:
         if self._session is None:
             self._session = aiohttp.ClientSession()
         try:
@@ -60,12 +61,16 @@ class _AsyncRequester:
                     self._handle_status(
                         resp.status, resp.headers.get("Retry-After"), await resp.text()
                     )
-                try:
-                    return await resp.json(content_type=None)
-                except ValueError as err:
-                    raise DMIParseError(f"Invalid JSON from DMI: {err}") from err
+                return await resp.read()
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise DMIConnectionError(f"Error talking to DMI: {err!r}") from err
+
+    async def _request(self, url: str, timeout: float | None = None) -> dict[str, Any]:
+        raw = await self._request_bytes(url, timeout)
+        try:
+            return json.loads(raw)
+        except ValueError as err:
+            raise DMIParseError(f"Invalid JSON from DMI: {err}") from err
 
     async def close(self) -> None:
         if self._own_session and self._session is not None:

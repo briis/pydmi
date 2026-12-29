@@ -9,6 +9,7 @@ Python wrapper for the **free** Open Data APIs from DMI (Danmarks Meteorologiske
 | [Forecast Data EDR API](https://www.dmi.dk/friedata/dokumentation/forecast-data-edr-api) | ✅ `DMIForecast` / `DMIForecastAsync` |
 | [Meteorological Observations API](https://www.dmi.dk/friedata/dokumentation/meteorological-observation-api) | ✅ `DMIObservations` / `DMIObservationsAsync` |
 | [Lightning Data API](https://www.dmi.dk/friedata/dokumentation/lightning-data-api) | ✅ `DMILightning` / `DMILightningAsync` |
+| [Radar Data API](https://www.dmi.dk/friedata/dokumentation/radar-data-api) | ✅ `pydmi.radar.DMIRadar` / `pydmi.radar_async.DMIRadarAsync` |
 
 - HARMONIE DINI model: ~2 km grid, hourly steps, ~60 h ahead, new run every 3 hours
 - **Sync client**: standard library only, thread-safe. Use it in services like WeatherDataLogger.
@@ -24,6 +25,7 @@ No API key is needed. DMI removed authentication from `opendataapi.dmi.dk`.
 ```bash
 pip install pydmi-weather    # sync client, no dependencies
 pip install "pydmi-weather[async]"   # + aiohttp for the async client
+pip install "pydmi-weather[radar]"   # + numpy and pyfive for the rain radar
 ```
 
 ## Usage
@@ -98,6 +100,38 @@ One request every 5 minutes for the last hour of strikes in a box around the loc
 outside the radius (default 50 km, max 300 km) are dropped. `bearing_deg` is the direction from your
 location to the strike (0 = north, 90 = east). `type` is DMI's lightning type code, passed through
 unchanged (DMI does not document its values); all types are counted.
+
+### Rain radar
+
+```python
+from pydmi.radar import DMIRadar          # needs pydmi-weather[radar]
+
+radar = DMIRadar(55.74, 12.15).get_radar()                 # cached for 5 min
+print(radar.time, radar.rain_rate_mmh, "mm/h")
+print(radar.nearest_rain_km, "km at", radar.nearest_rain_bearing_deg, "deg")
+if radar.motion:
+    print(radar.motion.speed_kmh, "km/h from", radar.motion.from_deg, "deg")
+print(radar.rain_expected_in_min())                        # 0 = raining, None = no rain in sight
+```
+
+DMI publishes a composite of its radars every 10 minutes (500 m grid, about 0.12 MB per file). The
+`doppler` scan is used by default; it is published about 7 minutes after the scan, 5 minutes sooner than
+`fullRange`, but reaches 120 km from each radar instead of 240 km.
+
+- **Rain now** is the mean of 1.5 × 1.5 km around the location, in mm/h (Marshall-Palmer). Radar reads low
+  in drizzle and light rain: on the one night compared so far it measured about 65 % of a rain gauge.
+- **Nearest rain** is the nearest area with at least 0.2 mm/h within 100 km, with specks left out.
+- **Motion** comes from the two newest frames. It is `None` when there is too little rain, or when the
+  frames do not match well enough to be sure.
+- **Arrival time** assumes the rain keeps moving the same way, up to 2 hours ahead. Showers that form or
+  fade on the way are not predicted.
+- **Fixed echoes** (masts, wind turbines) are ignored once there are 3 hours of history.
+- `radar.frames` holds the last hour and `radar.forecast_frames()` the next hour, for drawing a map.
+  `radar.grid.to_pixels(lat, lon)` gives the position in a frame.
+
+The first update fetches two files; older ones follow, at most 4 per update. After that it is one listing
+every 5 minutes and one file every 10 minutes. `pyfive` is kept below 1.3, because newer versions need
+`numcodecs`, which cannot be installed on Home Assistant OS.
 
 ## Respecting the free service
 
