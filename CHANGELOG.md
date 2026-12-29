@@ -20,9 +20,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - The ensemble request (chance of precipitation) may take up to 60 seconds, and a warning is only logged after 3 failures in a row.
 
-### Fixed
-- Observed visibility was missing for stations that only report the 10-minute mean.
-
 ## [0.4.0] - 2026-11-09
 
 ### Added
