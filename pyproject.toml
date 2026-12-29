@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pydmi-weather"
 dynamic = ["version"]
-description = "Python wrapper for DMI's free Open Data APIs (forecast now, observations later), sync and async"
+description = "Python wrapper for DMI's free Open Data APIs (forecast, observations, lightning, radar), sync and async"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -21,7 +21,17 @@ dependencies = []  # the sync client is stdlib-only
 
 [project.optional-dependencies]
 async = ["aiohttp>=3.9"]
-test = ["pytest>=8", "pytest-asyncio>=0.23", "aiohttp>=3.9"]
+# pyfive reads DMI's HDF5 files in pure Python. 1.3+ needs numcodecs, which has no
+# musl wheels, so it cannot be installed on Home Assistant OS.
+radar = ["numpy>=2", "pyfive>=1.0.1,<1.3"]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "aiohttp>=3.9",
+    "numpy>=2",
+    "pyfive>=1.0.1,<1.3",
+    "h5py>=3.12",  # writes the fake radar files
+]
 
 [project.urls]
 "Source" = "https://github.com/briis/pydmi"

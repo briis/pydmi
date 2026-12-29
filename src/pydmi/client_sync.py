@@ -35,9 +35,9 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class _SyncRequester:
-    """Blocking GET of a DMI JSON document (stdlib only)."""
+    """Blocking GET of a DMI JSON document or file (stdlib only)."""
 
-    def _request(self, url: str, timeout: float | None = None) -> dict[str, Any]:
+    def _request_bytes(self, url: str, timeout: float | None = None) -> bytes:
         req = urllib.request.Request(url, headers=self.headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
@@ -50,6 +50,10 @@ class _SyncRequester:
             raise  # pragma: no cover - _handle_status always raises for >= 400
         except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as err:
             raise DMIConnectionError(f"Error talking to DMI: {err!r}") from err
+        return raw
+
+    def _request(self, url: str, timeout: float | None = None) -> dict[str, Any]:
+        raw = self._request_bytes(url, timeout)
         try:
             return json.loads(raw)
         except ValueError as err:
