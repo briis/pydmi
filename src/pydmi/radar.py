@@ -3,7 +3,8 @@
 DMI publishes a composite of all its radars every 10 minutes as an HDF5 file
 (ODIM, 500 m grid). From these files this module works out how much it rains at
 the location, where the nearest rain is, how the rain moves, and when it will
-arrive. It also keeps the last hour of radar frames for drawing a map.
+arrive. It also keeps the radar frames of the last hour (or up to 6 hours) for drawing
+a map.
 
     from pydmi.radar import DMIRadar              # needs numpy and pyfive
     from pydmi.radar_async import DMIRadarAsync   # and aiohttp
@@ -18,6 +19,7 @@ import logging
 import math
 import threading
 import time
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -167,15 +169,34 @@ class RadarGrid:
         return math.degrees(math.atan2(float(c1 - c0), float(r0 - r1)))
 
 
-@dataclass(frozen=True, slots=True, eq=False)
 class RadarFrame:
-    """One radar image around the location."""
+    """One radar image around the location.
 
-    time: datetime
-    raw: np.ndarray  # uint8; 0 = no echo, 255 = no radar coverage
-    gain: float
-    offset: float
-    forecast: bool = False  # extrapolated from the newest frame, not measured
+    Kept compressed: a frame is 1.4 MB, but mostly dry. `raw` unpacks it every
+    time (a few ms), so hold on to the array when using it more than once.
+    """
+
+    __slots__ = ("_packed", "_shape", "forecast", "gain", "offset", "time")
+
+    def __init__(
+        self,
+        time: datetime,
+        raw: np.ndarray,
+        gain: float,
+        offset: float,
+        forecast: bool = False,
+    ) -> None:
+        self.time = time
+        self.gain = gain
+        self.offset = offset
+        self.forecast = forecast  # extrapolated from the newest frame, not measured
+        self._shape = raw.shape
+        self._packed = zlib.compress(raw.astype(np.uint8).tobytes(), 1)
+
+    @property
+    def raw(self) -> np.ndarray:
+        """uint8 per pixel; 0 = no echo, 255 = no radar coverage. Read-only."""
+        return np.frombuffer(zlib.decompress(self._packed), dtype=np.uint8).reshape(self._shape)
 
     @property
     def dbz_table(self) -> np.ndarray:
@@ -240,8 +261,9 @@ class Radar:
         if self.motion is None:
             return []
         last = self.frames[-1]
-        nodata = last.raw == NODATA
-        src = np.where(nodata, UNDETECT, last.raw).astype(np.uint8)
+        raw_now = last.raw
+        nodata = raw_now == NODATA
+        src = np.where(nodata, UNDETECT, raw_now).astype(np.uint8)
         if self.clutter is not None:
             src[self.clutter] = UNDETECT
         out = []
@@ -419,6 +441,7 @@ class _RadarClientBase(_FairUseMixin):
         longitude: float,
         *,
         scan_type: str = "doppler",
+        history: timedelta = c.RADAR_HISTORY,
         update_interval: timedelta = c.RADAR_UPDATE_INTERVAL,
         timeout: float = c.DEFAULT_TIMEOUT,
         base_url: str = c.RADAR_BASE_URL,
@@ -433,7 +456,10 @@ class _RadarClientBase(_FairUseMixin):
             raise ValueError(f"scan_type must be one of {c.RADAR_SCAN_TYPES}")
         self.latitude = round(latitude, 4)
         self.longitude = round(longitude, 4)
+        if not timedelta(0) < history <= c.RADAR_MAX_HISTORY:
+            raise ValueError(f"history must be at most {c.RADAR_MAX_HISTORY}")
         self.scan_type = scan_type
+        self.history = history
         self.update_interval = max(update_interval, c.RADAR_MIN_UPDATE_INTERVAL)
         self.timeout = timeout
         self.base_url = base_url.rstrip("/")
@@ -452,8 +478,9 @@ class _RadarClientBase(_FairUseMixin):
         return self._cache
 
     def _list_url(self, now: datetime) -> str:
-        """Files for the hours needed to recognise fixed echoes."""
-        since = now - timedelta(minutes=10 * (c.RADAR_CLUTTER_MIN_FRAMES + 2))
+        """Files for the history, and for the hours needed to recognise fixed echoes."""
+        clutter = timedelta(minutes=10 * c.RADAR_CLUTTER_MIN_FRAMES)
+        since = now - max(clutter, self.history) - timedelta(minutes=20)
         query = urlencode(
             {
                 "scanType": self.scan_type,
@@ -531,12 +558,12 @@ class _RadarClientBase(_FairUseMixin):
         with np.errstate(invalid="ignore"):
             echo = (frame.dbz_table >= c.RADAR_MIN_DBZ)[raw]
         self._echoes[item.time] = np.packbits(echo)
-        for store, keep in (
-            (self._frames, c.RADAR_FRAMES),
-            (self._echoes, c.RADAR_CLUTTER_FRAMES),
-        ):
-            for old in sorted(store)[:-keep]:
-                del store[old]
+        oldest = max(self._frames) - self.history
+        for old in [t for t in self._frames if t < oldest]:
+            del self._frames[old]
+        # Also tells which files were fetched, so never shorter than the listing.
+        for old in sorted(self._echoes)[: -c.RADAR_CLUTTER_FRAMES - 4]:
+            del self._echoes[old]
 
     def _clutter(self) -> np.ndarray | None:
         """Pixels that (almost) always echo; None until there is enough history."""

@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
+### Added
+- Radar: `history` sets how far back `radar.frames` goes, up to 6 hours (default 1 hour).
+
+### Changed
+- Radar frames are kept compressed in memory. `RadarFrame.raw` is now read-only.
+- Older radar files are fetched up to 6 at a time (was 4).
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
@@ -59,7 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - First release: sync (`DMIForecast`) and async (`DMIForecastAsync`) clients for DMI's HARMONIE DINI forecast, with hourly and daily values, Home Assistant condition strings, caching and back-off when DMI is busy.
 
-[Unreleased]: https://github.com/briis/pydmi/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/briis/pydmi/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/briis/pydmi/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/briis/pydmi/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/briis/pydmi/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/briis/pydmi/compare/v0.3.1...v0.4.0
