@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Final
 
-__version__: Final = "0.6.0"
+__version__: Final = "0.7.0"
 
 # DMI moved the open data APIs to opendataapi.dmi.dk and dropped API keys.
 # The old host (dmigw.govcloud.dk) still requires a key - do not use it.
@@ -176,10 +176,11 @@ RADAR_UPDATE_INTERVAL: Final = timedelta(minutes=5)
 RADAR_MIN_UPDATE_INTERVAL: Final = timedelta(minutes=4)
 # Rough extent of the composite. Outside it there is no radar data at all.
 RADAR_BBOX: Final = (3.0, 52.3, 20.7, 60.0)  # lon_min, lat_min, lon_max, lat_max
-# Frames kept as images: newest + the last hour.
-RADAR_FRAMES: Final = 7
+# How far back frames are kept as images.
+RADAR_HISTORY: Final = timedelta(hours=1)
+RADAR_MAX_HISTORY: Final = timedelta(hours=6)
 # Older frames are fetched a few per update, so a start-up is not a burst.
-RADAR_BACKFILL_PER_UPDATE: Final = 4
+RADAR_BACKFILL_PER_UPDATE: Final = 6
 RADAR_REQUEST_SPACING_S: Final = 1.0
 # Only this much around the location is kept in memory (half side of a square).
 # Rain on its way in must be there too: 150 km of map + one hour at 150 km/h.

@@ -271,14 +271,27 @@ def test_backfill_a_few_files_at_a_time(fake):
     dmi.get_radar()
     assert len(fake.downloads) == 2 and len(fake.listings) == 1  # cached
     counts = []
-    for _ in range(6):
+    for _ in range(5):
         radar = dmi.get_radar(force=True)
         counts.append(len(fake.downloads))
-    assert counts[:2] == [6, 10]
+    assert counts[:2] == [8, 14]
     assert counts[-1] == counts[-2] == len(set(fake.downloads))  # nothing fetched twice
-    assert len(radar.frames) == c.RADAR_FRAMES
+    assert len(radar.frames) == 7  # the last hour
     assert radar.frames[-1].time == fake.newest
     assert radar.frames == sorted(radar.frames, key=lambda f: f.time)
+
+
+def test_longer_history(fake):
+    fake.series(lambda raw, ago: raw, 45)
+    dmi = client(fake, history=timedelta(hours=6))
+    dmi.get_radar()
+    for _ in range(9):
+        radar = dmi.get_radar(force=True)
+    assert len(radar.frames) == 37
+    assert radar.frames[-1].time - radar.frames[0].time == timedelta(hours=6)
+    assert len(fake.downloads) == len(set(fake.downloads))  # nothing fetched twice
+    with pytest.raises(ValueError):
+        client(fake, history=timedelta(hours=7))
 
 
 def test_fixed_echo_is_ignored_but_rain_is_not(fake):

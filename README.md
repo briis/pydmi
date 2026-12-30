@@ -126,10 +126,10 @@ DMI publishes a composite of its radars every 10 minutes (500 m grid, about 0.12
 - **Arrival time** assumes the rain keeps moving the same way, up to 2 hours ahead. Showers that form or
   fade on the way are not predicted.
 - **Fixed echoes** (masts, wind turbines) are ignored once there are 3 hours of history.
-- `radar.frames` holds the last hour and `radar.forecast_frames()` the next hour, for drawing a map.
+- `radar.frames` holds the last hour (up to 6 hours with `history=timedelta(hours=6)`) and `radar.forecast_frames()` the next hour, for drawing a map.
   `radar.grid.to_pixels(lat, lon)` gives the position in a frame.
 
-The first update fetches two files; older ones follow, at most 4 per update. After that it is one listing
+The first update fetches two files; older ones follow, at most 6 per update. After that it is one listing
 every 5 minutes and one file every 10 minutes. `pyfive` is kept below 1.3, because newer versions need
 `numcodecs`, which cannot be installed on Home Assistant OS.
 
